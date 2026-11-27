@@ -276,20 +276,107 @@ window.TEACH = (function () {
     [/Two instructions need the same ALU|cache is full|multiple registers/i, 'A control hazard is about not knowing the next instruction after a branch.'],
     [/^A value has not been written yet$/i, 'That is a data (RAW) hazard, not a control hazard.']
   ];
-  function why(text) { const t = strip(text); for (const [re, msg] of WHY) if (re.test(t)) return msg; return null; }
+  /* ---------- Weeks 8-12 glossary (used for topics t9+ so old asm terms don't misfire) ---------- */
+  const G2 = [
+    [/stack frame|return address|\brbp\b/i, 'Stack frame', 'Low → high: rsp, locals (−N(%rbp)), saved rbp (0(%rbp)), return address (8(%rbp)). Overflowing a local runs upward toward the return address.'],
+    [/buffer overflow|overflow/i, 'Buffer overflow', 'Writing past the end of a buffer. C has no bounds checking → undefined behaviour; may overwrite neighbours or the return address.'],
+    [/format string|printf\(/i, 'Format-string bug', '<code>printf(user_input)</code> lets %x/%s in the input read arguments that were never passed → leaks stack/registers. Use <code>printf("%s", s)</code>.'],
+    [/dangling/i, 'Dangling pointer', 'A pointer to memory that is no longer valid (a returned local, or heap memory after free). Using it is undefined behaviour.'],
+    [/uninitiali[sz]ed|indeterminate/i, 'Uninitialised local', 'Automatic locals are not zeroed; they hold leftover stack bytes. Always initialise.'],
+    [/recurs/i, 'Unbounded recursion', 'Each call adds a stack frame; with no base case the stack limit (8 MB) is exhausted → segfault.'],
+    [/null character|\\0|terminat/i, 'Null terminator', 'C strings end with \\0, so N characters need N + 1 bytes.'],
+    [/strncmp/i, 'strncmp(a, b, n)', 'Compares at most n characters, stopping early at a difference or \\0. No bounds checking.'],
+    [/scanf|gets|strcpy|fgets|snprintf/i, 'Safe input', 'Dangerous: gets, strcpy, strcat, sprintf, scanf("%s"). Safer: fgets, strncpy, snprintf, scanf("%6s").'],
+    [/virtual memory/i, 'Virtual memory', 'Each process has a private address space (code, globals, heap, stack) — the foundation of system security.'],
+    [/address sanitizer|\basan\b|fsanitize=address/i, 'ASan', '<code>-fsanitize=address</code>: run-time detection of stack/heap overflow, use-after-free, double free, stack overflow — with the line.'],
+    [/undefined behavior sanitizer|ubsan|fsanitize=undefined/i, 'UBSan', '<code>-fsanitize=undefined</code>: signed integer overflow, divide by zero, invalid shift.'],
+    [/valgrind/i, 'Valgrind', '<code>valgrind ./prog</code>: instruments the program (slow) — uninitialised values, invalid reads/writes, leaks.'],
+    [/canary|stack smashing|fs:0x28|fs offset/i, 'Stack canary', 'Secret from %fs:0x28 placed between locals and the return address, checked when the function returns.'],
+    [/\bNX\b|non-exec|no execut/i, 'NX', 'No-eXecute: only code, libc and vDSO can execute; stack/heap cannot. Stops injected code, not ret2libc/ROP.'],
+    [/\bASLR\b/i, 'ASLR', 'Randomizes stack, heap and shared-library (libc) addresses each run.'],
+    [/\bPIE\b|position-independent/i, 'PIE', 'Position-Independent Executable: randomizes the program\'s code and global variable addresses.'],
+    [/return-to-libc|ret2libc|\blibc\b/i, 'Return-to-libc', 'Overwrite the return address with a libc function (e.g. system("/bin/sh")) — reuses existing code, so NX doesn\'t stop it.'],
+    [/\bROP\b|return-oriented|gadget/i, 'ROP', 'Chain gadgets (existing instruction sequences ending in ret) by writing their addresses on the stack.'],
+    [/address leak|leak/i, 'Address leak', 'One leaked address reveals others (fixed offsets); with long-running programs it defeats ASLR.'],
+    [/chunk|metadata|alignment|align/i, 'Heap chunk', 'Request + metadata, padded to a multiple of 16 (min 32): 10→32, 100→112, 1000→1008.'],
+    [/use-after-free|\bUAF\b|stale pointer|freed/i, 'Use-after-free', 'Using a pointer after free(). The chunk is often reused by the next malloc, so writes hit the new object.'],
+    [/double free/i, 'Double free', 'Freeing the same block twice. glibc aborts; ASan shows the line.'],
+    [/spray|NOP sled/i, 'Heap spraying', 'Fill the heap with many attacker objects so a stale pointer likely lands on one (fake callback). NX stops NOP sleds only.'],
+    [/integer overflow|uint8/i, 'Integer overflow', 'A size calculation wraps (uint8_t 300 → 44) → buffer smaller than intended → heap overflow.'],
+    [/confidential/i, 'Confidentiality', 'No disclosure to unauthorised parties (encryption, access control).'],
+    [/integrity/i, 'Integrity', 'No improper modification (hashes, signatures, MACs, input validation).'],
+    [/availability|denial-of-service|\bDoS\b/i, 'Availability', 'Authorised users can use the service when needed (redundancy, backups).'],
+    [/authentica/i, 'Authentication', 'Verifying who an entity is (password, MFA, certificates, signatures).'],
+    [/authoriz/i, 'Authorization', 'What an authenticated user may access (role-based access control, WHERE user_id = session user).'],
+    [/accountab/i, 'Accountability', 'Tracing actions to an entity — log key activities.'],
+    [/repudiation/i, 'Non-repudiation', 'Evidence an action happened so it can\'t be denied — digital signatures, transaction records.'],
+    [/\bOSI\b|layer/i, 'OSI layers', '7 App (HTTP, DNS) · 6 Presentation · 5 Session · 4 Transport (TCP/UDP) · 3 Network (IP) · 2 Data link (ARP, MAC) · 1 Physical.'],
+    [/\bport/i, 'Ports', '16-bit (65,536). 0–1023 well-known, 1024–49151 registered, 49152–65535 dynamic.'],
+    [/\bDNS\b|\bA record|\bAAAA\b|\bMX\b/i, 'DNS', 'Maps names to IPs: A = IPv4, AAAA = IPv6, MX = mail. Not encrypted.'],
+    [/\bARP\b|\bMAC\b/i, 'ARP', 'Finds the MAC for an IP on the LAN: check cache → broadcast request → reply stored in ARP cache.'],
+    [/\bSYN\b|handshake|\bACK\b|sequence/i, 'TCP handshake', 'SYN (Seq x) → SYN-ACK (Seq y, Ack x+1) → ACK (Ack y+1).'],
+    [/\bHTTP\b|[1-5]xx/i, 'HTTP', 'GET fetches, POST submits. 2xx success, 3xx redirect, 4xx client error, 5xx server error.'],
+    [/kerckhoff/i, 'Kerckhoffs\'s principle', 'Algorithm public, key secret.'],
+    [/\bRSA\b|modulus|factor/i, 'RSA', 'n = p × q (factoring is hard). c = m^e mod n with public (n,e); m = c^d mod n with private (n,d).'],
+    [/hash|SHA|avalanche|collision|one-way/i, 'Hashing', 'One-way, deterministic, fixed-length (SHA-256 = 256 bits), avalanche effect, collision-resistant.'],
+    [/signature|sign/i, 'Digital signature', 'Sign the hash with the sender\'s private key; verify with the sender\'s public key → integrity + authentication.'],
+    [/certificate|\bCA\b|\bCSR\b|root/i, 'Certificate', 'CA-signed file linking a public key to its owner. CSR carries the public key; browsers check root certificates.'],
+    [/openssl|genrsa|x509|s_client|s_server/i, 'OpenSSL', 'genrsa = private key · req -x509 = self-signed cert · x509 -text -noout = show · s_server / s_client = test TLS.'],
+    [/session key|symmetric|AES|ChaCha/i, 'Session key', 'Temporary symmetric key for application data; cheaper than asymmetric; new each session.'],
+    [/ECDHE|Diffie|shared secret|key exchange|key agreement/i, 'ECDHE', 'Each side makes an ephemeral key pair; K = c·S = s·C is derived independently and never sent.'],
+    [/ClientHello|ServerHello|Finished/i, 'TLS handshake', 'ClientHello (supported) → ServerHello (selected) → certificate → K → session keys → Client/Server Finished.'],
+    [/wireshark|filter|tls\.handshake|tcp\.port/i, 'Wireshark', 'Packet sniffer. Filters: dns, arp, tcp, http, ip.addr == x, tcp.port == 443, tls.handshake.'],
+    [/node|npm|express|V8/i, 'Node.js / Express', 'JS runtime on V8; npm installs packages (node_modules + package.json); Express routes app.get/app.post.'],
+    [/\bSQL\b|SELECT|INSERT|UPDATE|WHERE/i, 'SQL', 'SELECT reads, INSERT creates, UPDATE modifies, DELETE removes. WHERE filters rows.'],
+    [/primary key|foreign key|AUTOINCREMENT/i, 'Keys', 'PRIMARY KEY uniquely identifies a row (AUTOINCREMENT 1,2,3…); FOREIGN KEY references another table\'s primary key.'],
+    [/crow|ERD/i, 'Crow\'s foot', '|| = one and only one; o&lt; = zero or many.'],
+    [/cookie|session|maxAge/i, 'Cookie / session', 'Browser-stored data that keeps state (HTTP is stateless). maxAge is in milliseconds; secure = HTTPS only.'],
+    [/bcrypt|password/i, 'bcrypt', 'Store password hashes, check with bcrypt.compare — never plaintext.'],
+    [/JSON/i, 'JSON', 'Text format of key-value pairs; JSON.stringify converts objects to text.'],
+    [/OWASP/i, 'OWASP Top 10', '2025: A01 Broken Access Control, A02 Security Misconfiguration, A05 Injection.'],
+    [/man-in-the-middle|MITM|proxy|ZAP/i, 'MITM / ZAP', 'Attacker between client and server. ZAP acts as a Layer 7 MITM proxy for testing.'],
+    [/access control/i, 'Broken access control', 'A user reaches data they aren\'t authorised for (e.g. changing the record id). Check ownership on the server.'],
+    [/SQL injection|SQLi|--/i, 'SQL injection', 'Input changes the query (admin\' -- comments out the password check). Fix: parameterized queries.'],
+    [/XSS|cross-site|script|escap/i, 'XSS', 'Injected script runs in a victim\'s browser (reflected or stored). Fix: escape output (escapeHtml).'],
+    [/misconfig/i, 'Security misconfiguration', 'Setup errors exposing data: missing requireLogin on a route, open S3 bucket, default accounts.'],
+    [/prompt injection|prompt|LLM|\bAI\b/i, 'Prompt injection', 'Instructions in input override the AI\'s rules — direct (typed) or indirect (in content it reads). Restrict the data the AI receives.'],
+    [/\.env|API key/i, 'Secrets', 'Keep API keys server-side in .env; never in client JavaScript or version control.']
+  ];
+  const WHY2 = [
+    [/^None of the options$/i, 'One of the listed options <b>is</b> correct here — check it below.'],
+    [/stack grows toward higher/i, 'The x86-64 stack grows toward <b>lower</b> addresses (push decreases rsp).'],
+    [/compile-time error|refuse to build|compiler (will )?always reject/i, 'gcc only <b>warns</b> (or says nothing) — the program still builds and runs.'],
+    [/guaranteed to be zero|automatically sets|automatically initiali/i, 'Automatic locals are never zeroed for you; they contain leftover stack bytes.'],
+    [/increase (the )?(local|size|maximum stack)|larger local array/i, 'Size changes don\'t fix lifetime or initialisation bugs.'],
+    [/disables? (NX|ASLR|free)|removes canaries|PIE is unloaded/i, 'A leak or bug doesn\'t switch other protections off — it makes them easier to bypass.'],
+    [/^(PIE|ASLR|NX|Stack Canary)$/i, 'That is a built-in protection, not a detection tool for this bug. Match the tool table: ASan / UBSan / Valgrind.'],
+    [/Valgrind/i, 'Valgrind is a test-time tool (slow instrumentation) — mainly uninitialised values and leaks.'],
+    [/Address Sanitizer/i, 'ASan finds out-of-bounds access, use-after-free, double free and stack overflow — not uninitialised variables or signed overflow.'],
+    [/injected (stack|heap) shellcode/i, 'Injected code on the stack/heap is exactly what NX blocks.'],
+    [/sender's public key|receiver's (public|private) key|CA public key/i, 'Signing uses the <b>sender\'s private</b> key; verifying uses the <b>sender\'s public</b> key.'],
+    [/private key/i, 'Private keys never leave their owner (not in CSRs, certificates or handshakes). Signing = sender\'s private key; verifying = sender\'s public key; encrypting to someone = their public key.'],
+    [/^(Authentication|Authorization|Confidentiality|Integrity|Availability|Accountability|Non-repudiation)$/i, 'Re-check the tenet definitions: who you are (authentication), what you may do (authorization), disclosure (confidentiality), modification (integrity), access (availability), tracing (accountability), undeniable proof (non-repudiation).'],
+    [/ARP broadcast/i, 'ARP only finds MAC addresses inside the local LAN — internet names need DNS.'],
+    [/^(Network|Transport|Session|Application|Data Link|Physical|Presentation)$/i, 'Map the protocol to its layer: IP = Network, TCP/UDP = Transport, ARP/MAC = Data link, HTTP/DNS = Application.'],
+    [/^(5001|5000|1000|999|6001)$/, 'ACK = the other side\'s sequence number + 1.'],
+    [/^65535$/, '65,535 is the highest port number; counting 0 gives 65,536 ports.'],
+    [/client-side|browser cookies|JavaScript before sending|system prompt instructions/i, 'Anything enforced only in the browser or the prompt can be bypassed — enforce it on the server/database.']
+  ];
+  const late = (t) => !!t && +String(t).slice(1) >= 9;
+  function why(text, t) { const s = strip(text); for (const [re, msg] of (late(t) ? WHY2 : WHY)) if (re.test(s)) return msg; return null; }
 
-  function terms(text, max) {
+  function terms(text, max, topic) {
     const t = strip(text), seen = new Set(), out = [];
     // registers first
     (t.match(/%[a-z0-9]+/gi) || []).forEach((r) => { const k = r.toLowerCase(); if (seen.has(k)) return; const info = reg(k); if (info) { seen.add(k); out.push(['%' + info.name, info.text.replace(/^<code>[^<]+<\/code> — /, '')]); } });
-    G.forEach(([re, name, def]) => { if (re.test(t) && !seen.has(name)) { seen.add(name); out.push([name, def]); } });
+    (late(topic) ? G2 : G).forEach(([re, name, def]) => { if (re.test(t) && !seen.has(name)) { seen.add(name); out.push([name, def]); } });
     return out.slice(0, max || 8);
   }
 
-  function describe(text) {
+  function describe(text, topic) {
     const d = instr(text);
     if (d) return d;
-    const ts = terms(text, 2).filter((x) => !x[0].startsWith('%'));
+    const ts = terms(text, 2, topic).filter((x) => !x[0].startsWith('%'));
     if (ts.length) return `“${strip(text)}” — ` + ts.map((x) => `<b>${x[0]}</b>: ${x[1]}`).join(' ');
     return null;
   }
@@ -298,7 +385,7 @@ window.TEACH = (function () {
     const wrong = chosen != null && chosen !== q.ans;
     let html = '';
     if (wrong) {
-      const w = why(chosen), dc = describe(chosen), da = describe(q.ans);
+      const w = why(chosen, q.t), dc = describe(chosen, q.t), da = describe(q.ans, q.t);
       const numeric = /^[-+]?[\d.,\/ ]+(ns|cycles|×)?$|^0x[0-9a-f]+$|^[01]{8}$|^[01 ]+\(?-?\d*\)?$/i.test(strip(chosen));
       html += `<div class="teach"><h4>Why not your answer?</h4>`;
       if (w) html += `<p>${w}</p>`;
@@ -311,7 +398,7 @@ window.TEACH = (function () {
     } else {
       const da = instr(q.ans); if (da) html += `<div class="teach"><h4>What it means</h4><p>${da}</p></div>`;
     }
-    const ts = terms(q.text + ' ' + q.ans + ' ' + (chosen || ''), 7);
+    const ts = terms(q.text + ' ' + q.ans + ' ' + (chosen || ''), 7, q.t);
     if (ts.length) html += `<details class="terms" ${wrong ? 'open' : ''}><summary>Key terms (${ts.length})</summary><dl>${ts.map((x) => `<dt>${x[0]}</dt><dd>${x[1]}</dd>`).join('')}</dl></details>`;
     return html;
   }

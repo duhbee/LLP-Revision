@@ -72,6 +72,10 @@
   /* ---------- prefs for the desk ---------- */
   const prefs = Object.assign({ mode: 'study', topics: TOPICS.map((t) => t.id), set: 'all', focus: 'mixed', count: 20 }, store.get('prefs', {}));
   const savePrefs = () => store.set('prefs', prefs);
+  // v2 added the Weeks 8-12 topics: select everything once so old saved prefs don't hide them
+  if (prefs.v !== 2) { prefs.topics = TOPICS.map((t) => t.id); prefs.v = 2; savePrefs(); }
+  const FIRST = TOPICS.filter((t) => +t.id.slice(1) <= 8).map((t) => t.id);
+  const SECOND = TOPICS.filter((t) => +t.id.slice(1) >= 9).map((t) => t.id);
 
   function pool(topics, set, focus) {
     return ALLQ.filter((q) => topics.includes(q.t) && (set === 'all' || q.set === set) &&
@@ -106,7 +110,7 @@
     const nA = p.filter((q) => q.kind === 'a').length;
     const answered = Object.keys(hist).length, right = Object.values(hist).filter((h) => h.last).length;
     $app.innerHTML = `
-<div class="eyebrow">Revision desk · Weeks 1–6</div>
+<div class="eyebrow">Revision desk · Weeks 1–12</div>
 <h1>Low-level, high marks.</h1>
 <p class="lede">${MCQ.length} MCQs and ${CODEQ.length} code-tracing questions (${ALLQ.filter((q) => q.set === 'past').length} from your past quizzes), ${SAQ.length} mock short-answer questions, notes, flashcards, no-calculator drills and a full 2-hour mock.</p>
 <div class="grid">
@@ -116,11 +120,11 @@
    <div class="modes">
     <button class="mode ${prefs.mode === 'study' ? 'on' : ''}" data-act="mode" data-v="study"><span class="ic">✎</span><b>Study mode</b><span>Untimed. Instant feedback and the slide reference after every answer.</span><span class="tag">Learn</span></button>
     <button class="mode ${prefs.mode === 'timed' ? 'on' : ''}" data-act="mode" data-v="timed"><span class="ic">◷</span><b>Timed set</b><span>90 s per question, marks and explanations only at the end.</span><span class="tag">Pressure</span></button>
-    <button class="mode" data-act="goto" data-v="#/mock"><span class="ic">▣</span><b>Mock midterm</b><span>50 MCQ + 25 short answer, 100 marks, 2 hours. Exam format.</span><span class="tag">Full paper</span></button>
+    <button class="mode" data-act="goto" data-v="#/mock"><span class="ic">▣</span><b>Mock exam</b><span>Midterm (W1–6), final (W8–12) or full course. 50 MCQ + 25 short answer, 2 hours.</span><span class="tag">Full paper</span></button>
    </div>
   </section>
   <section class="card">
-   <div class="card-h"><h2>Pick topics</h2><span><button class="linkbtn" data-act="all">All</button> · <button class="linkbtn" data-act="none">Clear</button></span></div>
+   <div class="card-h"><h2>Pick topics</h2><span><button class="linkbtn" data-act="all">All</button> · <button class="linkbtn" data-act="half" data-v="1">Weeks 1–6</button> · <button class="linkbtn" data-act="half" data-v="2">Weeks 8–12</button> · <button class="linkbtn" data-act="none">Clear</button></span></div>
    <div class="topics">${TOPICS.map((t) => {
       const c = ALLQ.filter((q) => q.t === t.id).length, on = prefs.topics.includes(t.id);
       return `<label class="topic ${on ? 'sel' : ''}"><input type="checkbox" data-act="topic" data-v="${t.id}" ${on ? 'checked' : ''}><span class="n">${t.n}</span><span class="t"><b>${t.title}</b><small>${t.week} · ${t.sub}</small></span><span class="c">${c} Qs</span></label>`;
@@ -140,10 +144,10 @@
  </div>
  <aside>
   <div class="side">
-   <div class="eyebrow">Midterm test</div>
-   <h2>CSD3116 · Weeks 1–6</h2>
-   <dl class="kv"><dt>Duration</dt><dd>2 hours, SEB quiz</dd><dt>Section A</dt><dd>Up to 50 MCQ × 1</dd><dt>Section B</dt><dd>Up to 25 short answer × 2</dd><dt>Total</dt><dd>Up to 100 marks</dd></dl>
-   <ul class="checks"><li>No calculator — practise in Drills</li><li>Prepare your A4 reference paper</li><li>Revise lectures, quizzes and labs</li><li>Past quiz questions may reappear</li></ul>
+   <div class="eyebrow">Tests</div>
+   <h2>CSD3116 · Weeks 1–12</h2>
+   <dl class="kv"><dt>Midterm</dt><dd>Weeks 1–6 (topics 01–08)</dd><dt>Second half</dt><dd>Weeks 8–12 (topics 09–16)</dd><dt>Format</dt><dd>Midterm: 50 MCQ × 1 + 25 short answer × 2, 2 h, SEB</dd></dl>
+   <ul class="checks"><li>Final format assumed the same — check Moodle</li><li>No calculator — practise in Drills</li><li>Prepare your A4 reference paper</li><li>Past quiz questions may reappear</li></ul>
   </div>
   <div class="card" style="margin-top:18px">
    <div class="eyebrow">Your progress</div>
@@ -154,7 +158,7 @@
    <p><a href="#/notes/t1">Read the notes</a> · <a href="#/cards">Flashcards</a> · <a href="#/drills">Mental-math drills</a> · <a href="#/sheet">Build your A4 sheet</a></p></div>
  </aside>
 </div>
-<p class="foot">Built from the CSD3116 Week 1–6 slides and your in-class / take-home quiz reviews. Questions marked “Past quiz” are reworded from those quizzes; others are new practice, not predictions.</p>`;
+<p class="foot">Built from the CSD3116 Week 1–12 slides and your in-class / take-home quiz 1–5 reviews. Questions marked “Past quiz” are reworded from those quizzes; others are new practice, not predictions.</p>`;
   }
 
   /* ========== PRACTICE SESSION ========== */
@@ -353,6 +357,42 @@ ${c ? `<div class="fc ${FC.flip ? 'flip' : ''}" data-act="fc-flip"><div class="f
       const v = randInt(16, 255);
       return Math.random() < 0.5 ? { q: `${hx(v)} in decimal?`, a: v, w: `${v >> 4}×16 + ${v & 15} = ${v}` }
         : { q: `${v} in hex?`, a: v, hex: true, w: `${v} = ${v >> 4}×16 + ${v & 15} → ${hx(v)}` };
+    } },
+    /* ---- Weeks 8-12 ---- */
+    chunk: { name: 'Heap chunk size', gen() {
+      const req = pick([1, 8, 10, 20, 24, 25, 40, 50, 60, 100, 120, 200, 250, 500, 1000]);
+      const a = Math.max(32, Math.ceil((req + 8) / 16) * 16);
+      return { q: `<code>malloc(${req})</code>: chunk size (bytes) with 16-byte alignment?`, a, w: `${req} + 8 metadata = ${req + 8} → round up to a multiple of 16 (min 32) = ${a}` };
+    } },
+    canary: { name: 'Canary distance', gen() {
+      const buf = pick([0x10, 0x12, 0x16, 0x18, 0x1a, 0x20, 0x24, 0x30]), can = 8;
+      return { q: `Buffer at <code>-0x${buf.toString(16)}(%rbp)</code>, canary at <code>-0x8(%rbp)</code>. Minimum input length (chars) that overwrites the canary?`, a: buf - can + 1,
+        w: `0x${buf.toString(16)} = ${buf}. Bytes before the canary: ${buf} − 8 = ${buf - can}. The next character hits it → ${buf - can + 1}` };
+    } },
+    u8: { name: 'uint8_t overflow', gen() {
+      const x = randInt(3, 30), y = randInt(9, 25), p = x * y;
+      return { q: `<code>uint8_t n = ${x} * ${y};</code> value of n? (decimal)`, a: p % 256, w: `${x} × ${y} = ${p}; uint8_t keeps it mod 256 → ${p} − ${256 * Math.floor(p / 256)} = ${p % 256}` };
+    } },
+    tcpack: { name: 'TCP handshake ack', gen() {
+      const cs = randInt(10, 99) * 100, ss = randInt(10, 99) * 100, who = Math.random() < 0.5;
+      return who ? { q: `Client SYN Seq = ${cs}. Server SYN-ACK Ack = ?`, a: cs + 1, w: `Acknowledge the client's sequence + 1 = ${cs + 1}` }
+        : { q: `Client SYN Seq = ${cs}, server SYN-ACK Seq = ${ss}. Client's final ACK Ack = ?`, a: ss + 1, w: `Acknowledge the server's sequence + 1 = ${ss + 1}` };
+    } },
+    mod: { name: 'mod 10 / mod 2', gen() {
+      const v = randInt(100000000, 9999999999), m = pick([10, 2]);
+      return { q: `${v.toLocaleString('en-US')} mod ${m} = ?`, a: v % m, w: m === 10 ? `mod 10 = last digit → ${v % 10}` : `mod 2: last digit ${v % 10} is ${v % 2 ? 'odd → 1' : 'even → 0'}` };
+    } },
+    maxage: { name: 'Cookie maxAge', gen() {
+      const mins = pick([5, 10, 15, 20, 30, 45, 60, 90, 120]);
+      const expr = mins >= 60 && mins % 60 === 0 ? `${mins / 60} * 60 * 60 * 1000` : `${mins} * 60 * 1000`;
+      return { q: `<code>maxAge: ${expr}</code> — minutes?`, a: mins, w: `maxAge is in ms: 1000 ms = 1 s, × 60 = 1 min → ${mins} minutes` };
+    } },
+    caesar: { name: 'Caesar cipher', gen() {
+      const words = ['CAT', 'DOG', 'ZOO', 'KEY', 'HASH', 'SIGN', 'XRAY', 'TCP', 'WIRE', 'LOCK'], w = pick(words), k = pick([1, 2, 3, 4]), enc = Math.random() < 0.5;
+      const sh = (s, d) => s.replace(/[A-Z]/g, (ch) => String.fromCharCode((ch.charCodeAt(0) - 65 + d + 26) % 26 + 65));
+      const ct = sh(w, k);
+      return enc ? { q: `Caesar encrypt <b>${w}</b> with key ${k} (shift forward)?`, a: ct, txt: true, w: `${w.split('').map((ch) => ch + '→' + sh(ch, k)).join(', ')} = ${ct}` }
+        : { q: `Caesar decrypt <b>${ct}</b> with key ${k}?`, a: w, txt: true, w: `Shift each letter back ${k}: ${ct.split('').map((ch) => ch + '→' + sh(ch, -k)).join(', ')} = ${w}` };
     } }
   };
   let D = { type: 'bitop', cur: null, streak: 0, done: 0, ok: 0, fb: '' };
@@ -362,22 +402,35 @@ ${c ? `<div class="fc ${FC.flip ? 'flip' : ''}" data-act="fc-flip"><div class="f
 <p class="lede">The test bans calculators. These generators give endless fresh numbers for the calculations the quizzes keep asking.</p>
 <div class="row"><div class="seg">${Object.keys(DRILLS).map((k) => `<button class="${k === D.type ? 'on' : ''}" data-act="dr-type" data-v="${k}">${DRILLS[k].name}</button>`).join('')}</div></div>
 <div class="card qcard" style="max-width:720px"><div class="drill">${D.cur.q}</div>
-<form data-act="dr-check" class="row"><input type="text" id="drin" autocomplete="off" placeholder="${D.cur.hex ? 'e.g. 5B or 0x5B' : 'number'}" style="width:200px"><button class="btn">Check</button><button type="button" class="btn ghost" data-act="dr-skip">Skip / new</button></form>
+<form data-act="dr-check" class="row"><input type="text" id="drin" autocomplete="off" placeholder="${D.cur.txt ? 'letters' : D.cur.hex ? 'e.g. 5B or 0x5B' : 'number'}" style="width:200px"><button class="btn">Check</button><button type="button" class="btn ghost" data-act="dr-skip">Skip / new</button></form>
 <div id="drfb">${D.fb}</div>
 <p class="step">Streak ${D.streak} · ${D.ok}/${D.done} correct this visit</p></div>`;
     const inp = document.getElementById('drin'); if (inp && !D.fb) inp.focus();
   }
 
   /* ========== MOCK EXAM ========== */
-  const MQUOTA = { t1: 6, t2: 7, t3: 8, t4: 7, t5: 6, t6: 6, t7: 4, t8: 6 };
-  const SQUOTA = { t1: 3, t2: 3, t3: 4, t4: 3, t5: 3, t6: 3, t7: 2, t8: 4 };
+  /* per-exam topic quotas: each sums to 50 MCQ and 25 SAQ */
+  const EXAMS = {
+    mid: { name: 'Midterm', weeks: 'Weeks 1–6', seeds: [101, 202, 303],
+      mq: { t1: 6, t2: 7, t3: 8, t4: 7, t5: 6, t6: 6, t7: 4, t8: 6 },
+      sq: { t1: 3, t2: 3, t3: 4, t4: 3, t5: 3, t6: 3, t7: 2, t8: 4 } },
+    final: { name: 'Final', weeks: 'Weeks 8–12', seeds: [111, 222, 333],
+      mq: { t9: 7, t10: 8, t11: 7, t12: 6, t13: 7, t14: 5, t15: 5, t16: 5 },
+      sq: { t9: 3, t10: 4, t11: 3, t12: 3, t13: 3, t14: 3, t15: 3, t16: 3 } },
+    full: { name: 'Full course', weeks: 'Weeks 1–12', seeds: [121, 242, 363],
+      mq: { t1: 3, t2: 3, t3: 4, t4: 3, t5: 3, t6: 3, t7: 2, t8: 3, t9: 3, t10: 4, t11: 3, t12: 3, t13: 4, t14: 3, t15: 3, t16: 3 },
+      sq: { t1: 2, t2: 1, t3: 2, t4: 1, t5: 2, t6: 1, t7: 1, t8: 2, t9: 2, t10: 2, t11: 2, t12: 1, t13: 2, t14: 1, t15: 2, t16: 1 } }
+  };
+  let mockExam = store.get('mockExam', 'final');
+  if (!EXAMS[mockExam]) mockExam = 'final';
   let M = store.get('mock', null);
   const saveM = () => store.set('mock', M);
 
-  function buildPaper(seed) {
+  function buildPaper(seed, exam) {
+    const ex = EXAMS[exam] || EXAMS.mid;
     const r = rng(seed); const mcq = [], saq = [];
-    TOPICS.forEach((t) => { shuffle(MCQ.filter((q) => q.t === t.id), r).slice(0, MQUOTA[t.id]).forEach((q) => mcq.push(q.id)); });
-    TOPICS.forEach((t) => { shuffle(SAQ.filter((q) => q.t === t.id), r).slice(0, SQUOTA[t.id]).forEach((q) => saq.push(q.id)); });
+    TOPICS.forEach((t) => { shuffle(MCQ.filter((q) => q.t === t.id), r).slice(0, ex.mq[t.id] || 0).forEach((q) => mcq.push(q.id)); });
+    TOPICS.forEach((t) => { shuffle(SAQ.filter((q) => q.t === t.id), r).slice(0, ex.sq[t.id] || 0).forEach((q) => saq.push(q.id)); });
     const order = {}; mcq.forEach((id) => (order[id] = optionOrder(MQ[id], r)));
     return { mcq: shuffle(mcq, r), saq: shuffle(saq, r), order };
   }
@@ -386,13 +439,15 @@ ${c ? `<div class="fc ${FC.flip ? 'flip' : ''}" data-act="fc-flip"><div class="f
     if (M && !M.done) return mockQuestion();
     if (M && M.done) return mockResults();
     const hist2 = store.get('mockHist', []);
-    $app.innerHTML = `<div class="eyebrow">Mock midterm</div><h1>Sit the real format.</h1>
-<p class="lede">Section A: 50 MCQ × 1 mark. Section B: 25 short-answer × 2 marks. 100 marks, 2 hours, no calculator. Topic weighting follows Weeks 1–6. MCQs mark themselves; for short answers you see the model answer and award 0, 1 or 2 (exact numeric answers are auto-marked).</p>
+    const ex = EXAMS[mockExam];
+    $app.innerHTML = `<div class="eyebrow">Mock exam</div><h1>Sit the real format.</h1>
+<p class="lede">Section A: 50 MCQ × 1 mark. Section B: 25 short-answer × 2 marks. 100 marks, 2 hours, no calculator. MCQs mark themselves; for short answers you see the model answer and award 0, 1 or 2 (exact numeric answers are auto-marked). The final paper uses the midterm format — check Moodle for the real one.</p>
 <div class="grid"><div class="card"><h2>Choose a paper</h2>
-<p>Papers A–C are fixed, so you can retake the same paper. “Random” draws a fresh paper.</p>
-<div class="modes">${[['A', 101], ['B', 202], ['C', 303]].map(([n, s]) => `<button class="mode" data-act="mock-start" data-v="${s}" data-n="Paper ${n}"><span class="ic">▣</span><b>Paper ${n}</b><span>50 MCQ · 25 SAQ · 2:00:00</span><span class="tag">Fixed</span></button>`).join('')}</div>
-<div class="row"><button class="btn" data-act="mock-start" data-v="rand" data-n="Random paper">Random paper →</button></div></div>
-<aside class="side"><div class="eyebrow">Exam tips</div><ul class="checks"><li>About 1.6 min per question: MCQs first, ~45 min</li><li>Flag hard ones, come back</li><li>Short answers: hex in uppercase, no 0x, unless told</li><li>Write intermediate steps for cache/pipeline maths</li></ul>
+<div class="seg" style="margin-bottom:12px">${Object.keys(EXAMS).map((k) => `<button class="${k === mockExam ? 'on' : ''}" data-act="mock-exam" data-v="${k}">${EXAMS[k].name} · ${EXAMS[k].weeks}</button>`).join('')}</div>
+<p>Papers A–C are fixed, so you can retake the same paper. “Random” draws a fresh ${ex.name.toLowerCase()} paper (${ex.weeks}).</p>
+<div class="modes">${ex.seeds.map((s, i) => { const n = 'ABC'[i]; return `<button class="mode" data-act="mock-start" data-v="${s}" data-n="${ex.name} · Paper ${n}"><span class="ic">▣</span><b>${ex.name} · Paper ${n}</b><span>50 MCQ · 25 SAQ · 2:00:00</span><span class="tag">Fixed</span></button>`; }).join('')}</div>
+<div class="row"><button class="btn" data-act="mock-start" data-v="rand" data-n="${ex.name} · Random paper">Random paper →</button></div></div>
+<aside class="side"><div class="eyebrow">Exam tips</div><ul class="checks"><li>About 1.6 min per question: MCQs first, ~45 min</li><li>Flag hard ones, come back</li><li>Short answers: hex in uppercase, no 0x, unless told</li><li>Write intermediate steps for cache/pipeline maths</li><li>Second half: read gdb/ASan/SQL output line by line — most marks are "read the output"</li></ul>
 ${hist2.length ? `<h3>Past attempts</h3>${hist2.slice(-6).reverse().map((h) => `<p class="step">${h.name} · ${h.score}/100 · ${new Date(h.at).toLocaleDateString()}</p>`).join('')}` : ''}</aside></div>`;
   }
 
@@ -459,7 +514,7 @@ ${wrongA.map((id) => reviewMCQ(id, M.ans[id])).join('') || '<div class="empty">A
   /* ========== A4 SHEET ========== */
   function viewSheet() {
     $app.innerHTML = `<div class="noprint"><div class="eyebrow">A4 reference paper</div><h1>Your sheet, pre-drafted.</h1>
-<p class="lede">A dense starting point covering Weeks 1–6. Print it (A4, 3 columns) to check how much fits, then copy what you need onto your own reference paper. Check your course rules on what the A4 may contain.</p>
+<p class="lede">A dense starting point covering Weeks 1–12 (Weeks 8–12 blocks come after the midterm ones). Print it (A4, 3 columns) to check how much fits, then copy what you need onto your own reference paper. Check your course rules on what the A4 may contain.</p>
 <div class="row"><button class="btn" onclick="window.print()">Print / save as PDF</button></div></div>
 <div class="sheet">${SHEET}</div>`;
   }
@@ -494,6 +549,7 @@ ${mh.length ? `<div class="card"><h2>Mock history</h2>${mh.map((h) => `<p class=
       }
       case 'all': prefs.topics = TOPICS.map((t) => t.id); savePrefs(); route(); break;
       case 'none': prefs.topics = []; savePrefs(); route(); break;
+      case 'half': prefs.topics = (v === '1' ? FIRST : SECOND).slice(); savePrefs(); route(); break;
       case 'set': prefs.set = v; savePrefs(); route(); break;
       case 'focus': prefs.focus = v; savePrefs(); route(); break;
       case 'count': prefs.count = v === 'all' ? 'all' : +v; savePrefs(); route(); break;
@@ -539,10 +595,11 @@ ${mh.length ? `<div class="card"><h2>Mock history</h2>${mh.map((h) => `<p class=
       case 'dr-skip': D.cur = null; D.fb = ''; route(); break;
       /* mock */
       case 'mock-start': {
-        const seed = v === 'rand' ? (Date.now() & 0xffffff) : +v; const p = buildPaper(seed);
-        M = { name: el.dataset.n, seed, mcq: p.mcq, saq: p.saq, order: p.order, ans: {}, flag: {}, i: 0, start: Date.now(), done: false };
+        const seed = v === 'rand' ? (Date.now() & 0xffffff) : +v; const p = buildPaper(seed, mockExam);
+        M = { name: el.dataset.n, exam: mockExam, seed, mcq: p.mcq, saq: p.saq, order: p.order, ans: {}, flag: {}, i: 0, start: Date.now(), done: false };
         saveM(); route(); break;
       }
+      case 'mock-exam': mockExam = v; store.set('mockExam', v); route(); break;
       case 'mock-choose': { const id = M.mcq[M.i]; M.ans[id] = M.order[id][+v]; saveM(); route(); break; }
       case 'mock-prev': M.i--; saveM(); route(); break;
       case 'mock-next': M.i++; saveM(); route(); break;
@@ -597,7 +654,7 @@ ${mh.length ? `<div class="card"><h2>Mock history</h2>${mh.map((h) => `<p class=
     e.preventDefault();
     const raw = document.getElementById('drin').value.trim(); if (!raw) return;
     const c = D.cur;
-    const val = c.hex ? parseInt(raw.replace(/^0x/i, ''), 16) : Number(raw);
+    const val = c.txt ? raw.toUpperCase().replace(/\s+/g, '') : c.hex ? parseInt(raw.replace(/^0x/i, ''), 16) : Number(raw.replace(/,/g, ''));
     const ok = val === c.a; D.done++; if (ok) { D.ok++; D.streak++; } else D.streak = 0;
     D.fb = `<div class="fb ${ok ? 'ok' : 'no'}"><b>${ok ? 'Correct' : 'Answer: ' + (c.hex ? hx(c.a) : c.a)}</b><br>${c.w}</div><button class="btn sm" data-act="dr-skip" style="margin-top:10px">Next →</button>`;
     route();
